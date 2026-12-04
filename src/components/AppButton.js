@@ -1,12 +1,12 @@
 /**
- * Reusable Button Component
- * Supports primary, secondary, outline, and danger variants with loading states.
+ * Theme-aware Reusable Button Component
  */
 
 import React from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, RADII, SPACING } from '../constants/theme';
+import { RADII, SPACING } from '../constants/theme';
+import { useTheme } from '../hooks/useTheme';
 
 export function AppButton({
   title,
@@ -17,31 +17,31 @@ export function AppButton({
   disabled = false,
   style,
 }) {
+  const { colors } = useTheme();
   const isDisabled = disabled || loading;
 
-  const containerStyles = [
-    styles.base,
-    variant === 'primary' && styles.primary,
-    variant === 'secondary' && styles.secondary,
-    variant === 'outline' && styles.outline,
-    variant === 'danger' && styles.danger,
-    isDisabled && styles.disabled,
-    style,
-  ];
+  const variantStyle =
+    variant === 'primary'
+      ? { backgroundColor: colors.primary }
+      : variant === 'secondary'
+      ? { backgroundColor: colors.surfaceSecondary }
+      : variant === 'outline'
+      ? { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: colors.primary }
+      : { backgroundColor: colors.danger };
 
   const textColor =
     variant === 'outline'
-      ? COLORS.primary
+      ? colors.primary
       : variant === 'secondary'
-      ? COLORS.textPrimary
-      : COLORS.textInverse;
+      ? colors.textPrimary
+      : colors.textInverse;
 
   return (
     <TouchableOpacity
       activeOpacity={0.8}
       onPress={onPress}
       disabled={isDisabled}
-      style={containerStyles}
+      style={[styles.base, variantStyle, isDisabled && styles.disabled, style]}
     >
       {loading ? (
         <ActivityIndicator color={textColor} size="small" />
@@ -64,20 +64,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: SPACING.xl,
-  },
-  primary: {
-    backgroundColor: COLORS.primary,
-  },
-  secondary: {
-    backgroundColor: COLORS.surfaceSecondary,
-  },
-  outline: {
-    backgroundColor: 'transparent',
-    borderWidth: 1.5,
-    borderColor: COLORS.primary,
-  },
-  danger: {
-    backgroundColor: COLORS.danger,
   },
   disabled: {
     opacity: 0.55,

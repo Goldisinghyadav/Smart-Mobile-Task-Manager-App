@@ -1,34 +1,54 @@
 /**
- * TaskContext
+ * TaskContext (TaskFlow Pro)
  *
- * Central state manager for tasks, offline storage (AsyncStorage),
- * REST API synchronization (JSONPlaceholder), and network status (NetInfo).
+ * Manages tasks, subtasks, recurrence, time tracking, Expo SQLite persistence,
+ * legacy AsyncStorage migration, REST API synchronization (JSONPlaceholder),
+ * and real-time offline detection (NetInfo).
  */
 
 import React, { createContext, useCallback, useEffect, useMemo, useState } from 'react';
 import NetInfo from '@react-native-community/netinfo';
 import { TASK_STATUSES } from '../constants/taskConstants';
-import { apiService } from '../services/apiService';
-import { storageService } from '../services/storageService';
 import { useAuth } from '../hooks/useAuth';
-import { getOffsetDateISO } from '../utils/dateUtils';
+import { apiService } from '../services/apiService';
+import { databaseService } from '../services/databaseService';
+import { storageService } from '../services/storageService';
+import { getOffsetDateISO, parseISODate, toISODate } from '../utils/dateUtils';
 
 export const TaskContext = createContext(null);
 
 const DEFAULT_LOCAL_TASKS = [
   {
     id: 'local-welcome-1',
-    title: 'Review TaskFlow features for interview',
-    description: 'Walk through React Navigation, AsyncStorage offline persistence, and REST API CRUD.',
+    title: 'Review TaskFlow Pro architecture for interview',
+    description: 'Walk through Expo SQLite tables, Pomodoro timer, Kanban board, and REST API CRUD.',
+    notes: 'Highlight separation of databaseService, apiService, and UI screens.',
     dueDate: getOffsetDateISO(0),
     priority: 'High',
     category: 'Study',
-    status: TASK_STATUSES.PENDING,
+    status: TASK_STATUSES.IN_PROGRESS,
+    recurrence: 'none',
+    estimatedMinutes: 45,
+    actualMinutes: 15,
+    attachments: [],
+    subtasks: [
+      { id: 'sub-1', taskId: 'local-welcome-1', title: 'Inspect SQLite schema', completed: true, createdAt: new Date().toISOString() },
+      { id: 'sub-2', taskId: 'local-welcome-1', title: 'Test Pomodoro focus session', completed: false, createdAt: new Date().toISOString() },
+    ],
     source: 'local',
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
+    completedAt: null,
   },
 ];
+
+function computeNextRecurrenceDate(dueDateISO, recurrence) {
+  const base = parseISODate(dueDateISO) || new Date();
+  if (recurrence === 'daily') base.setDate(base.getDate() + 1);
+  else if (recurrence === 'weekly') base.setDate(base.getDate() + 7);
+  else if (recurrence === 'monthly') base.setMonth(base.getMonth() + 1);
+  return toISODate(base);
+}
 
 export function TaskProvider({ children }) {
   const { user } = useAuth();
@@ -44,7 +64,6 @@ export function TaskProvider({ children }) {
     autoSyncOnLogin: true,
   });
 
-  // Subscribe to device network connectivity changes
   useEffect(() => {
     const unsubscribe = NetInfo.addEventListener((state) => {
       const offline = state.isConnected === false || state.isInternetReachable === false;
@@ -53,7 +72,6 @@ export function TaskProvider({ children }) {
     return () => unsubscribe();
   }, []);
 
-  // Load app settings once on mount
   useEffect(() => {
     storageService
       .getSettings()
@@ -63,13 +81,12 @@ export function TaskProvider({ children }) {
       .catch((err) => setStorageError(err.message));
   }, []);
 
-  // Persist tasks to AsyncStorage whenever they change for the active user
-  const persistTasks = useCallback(
-    async (nextTasks) => {
+  const persistTaskToDb = useCallback(
+    async (task) => {
       if (!user?.id) return;
       try {
         setStorageError(null);
-        await storageService.saveUserTasks(user.id, nextTasks);
+        await databaseService.upsertTask(user.id, task);
       } catch (error) {
         setStorageError(error.message);
       }
@@ -77,7 +94,6 @@ export function TaskProvider({ children }) {
     [user?.id]
   );
 
-  // Fetch sample tasks from JSONPlaceholder and merge with local tasks
   const syncFromApi = useCallback(
     async ({ replaceApiTasks = false } = {}) => {
       if (!user?.id) return { ok: false, message: 'No active user session.' };
@@ -91,16 +107,29 @@ export function TaskProvider({ children }) {
           return { ok: true, message: result.message };
         }
 
+        const normalizedIncoming = result.tasks.map((t) => ({
+          ...t,
+          notes: t.notes || '',
+          recurrence: 'none',
+          estimatedMinutes: 30,
+          actualMinutes: 0,
+          attachments: [],
+          subtasks: [],
+          completedAt: t.status === TASK_STATUSES.COMPLETED ? new Date().toISOString() : null,
+        }));
+
         setTasks((prev) => {
           const existingLocal = prev.filter((t) => t.source !== 'api');
           const existingIds = new Set(prev.map((t) => t.id));
           const incoming = replaceApiTasks
-            ? result.tasks
-            : result.tasks.filter((t) => !existingIds.has(t.id));
+            ? normalizedIncoming
+            : normalizedIncoming.filter((t) => !existingIds.has(t.id));
 
-          const merged = replaceApiTasks ? [...existingLocal, ...incoming] : [...prev, ...incoming];
-          persistTasks(merged);
-          return merged;
+          incoming.forEach((task) => {
+            databaseService.upsertTask(user.id, task).catch(() => {});
+          });
+
+          return replaceApiTasks ? [...existingLocal, ...incoming] : [...prev, ...incoming];
         });
 
         setLastSyncInfo(result.message);
@@ -112,10 +141,9 @@ export function TaskProvider({ children }) {
         setIsSyncing(false);
       }
     },
-    [user?.id, persistTasks]
+    [user?.id]
   );
 
-  // Load user's tasks from AsyncStorage on login; optionally seed from API on first visit
   useEffect(() => {
     let isMounted = true;
 
@@ -132,40 +160,52 @@ export function TaskProvider({ children }) {
       setStorageError(null);
 
       try {
-        const storedTasks = await storageService.getUserTasks(user.id);
+        await databaseService.init();
+        await databaseService.syncUserRecord(user);
+
+        const migratedOrExisting = await databaseService.migrateLegacyAsyncStorageTasks(user.id);
         if (!isMounted) return;
 
-        if (storedTasks !== null) {
-          setTasks(storedTasks);
+        if (migratedOrExisting !== null) {
+          setTasks(migratedOrExisting);
         } else {
-          // First time this user opens TaskFlow: seed local starter task, then try API sync
+          for (const starter of DEFAULT_LOCAL_TASKS) {
+            await databaseService.upsertTask(user.id, starter);
+            for (const sub of starter.subtasks || []) {
+              await databaseService.upsertSubtask(sub);
+            }
+          }
           setTasks(DEFAULT_LOCAL_TASKS);
-          await storageService.saveUserTasks(user.id, DEFAULT_LOCAL_TASKS);
 
           if (settings.autoSyncOnLogin) {
             try {
               const apiResult = await apiService.fetchSampleTasks();
               if (isMounted && !apiResult.isEmpty) {
-                const combined = [...DEFAULT_LOCAL_TASKS, ...apiResult.tasks];
-                setTasks(combined);
-                await storageService.saveUserTasks(user.id, combined);
+                const normalized = apiResult.tasks.map((t) => ({
+                  ...t,
+                  notes: '',
+                  recurrence: 'none',
+                  estimatedMinutes: 30,
+                  actualMinutes: 0,
+                  attachments: [],
+                  subtasks: [],
+                  completedAt: t.status === TASK_STATUSES.COMPLETED ? new Date().toISOString() : null,
+                }));
+                for (const t of normalized) {
+                  await databaseService.upsertTask(user.id, t);
+                }
+                setTasks([...DEFAULT_LOCAL_TASKS, ...normalized]);
                 setLastSyncInfo(apiResult.message);
               }
             } catch (apiErr) {
-              if (isMounted) {
-                setApiError(apiErr.message);
-              }
+              if (isMounted) setApiError(apiErr.message);
             }
           }
         }
       } catch (err) {
-        if (isMounted) {
-          setStorageError(err.message);
-        }
+        if (isMounted) setStorageError(err.message);
       } finally {
-        if (isMounted) {
-          setIsLoading(false);
-        }
+        if (isMounted) setIsLoading(false);
       }
     }
 
@@ -173,44 +213,58 @@ export function TaskProvider({ children }) {
     return () => {
       isMounted = false;
     };
-  }, [user?.id, settings.autoSyncOnLogin]);
+  }, [user?.id, user, settings.autoSyncOnLogin]);
 
   const addTask = useCallback(
     async (taskInput) => {
       const now = new Date().toISOString();
+      const newTaskId = `local-${Date.now()}`;
+      const subtasks = (taskInput.subtasks || []).map((st, idx) => ({
+        id: st.id || `sub-${Date.now()}-${idx}`,
+        taskId: newTaskId,
+        title: st.title,
+        completed: Boolean(st.completed),
+        createdAt: now,
+      }));
+
       const newTask = {
-        id: `local-${Date.now()}`,
+        id: newTaskId,
         title: taskInput.title.trim(),
         description: (taskInput.description || '').trim(),
+        notes: (taskInput.notes || '').trim(),
         dueDate: taskInput.dueDate || getOffsetDateISO(0),
         priority: taskInput.priority || 'Medium',
         category: taskInput.category || 'Personal',
         status: taskInput.status || TASK_STATUSES.PENDING,
+        recurrence: taskInput.recurrence || 'none',
+        estimatedMinutes: Number(taskInput.estimatedMinutes) || 30,
+        actualMinutes: Number(taskInput.actualMinutes) || 0,
+        attachments: taskInput.attachments || [],
+        subtasks,
         source: 'local',
         createdAt: now,
         updatedAt: now,
+        completedAt: taskInput.status === TASK_STATUSES.COMPLETED ? now : null,
       };
 
-      // Optimistically update local state & AsyncStorage immediately (works offline!)
-      setTasks((prev) => {
-        const next = [newTask, ...prev];
-        persistTasks(next);
-        return next;
-      });
+      setTasks((prev) => [newTask, ...prev]);
+      await persistTaskToDb(newTask);
+      for (const st of subtasks) {
+        await databaseService.upsertSubtask(st).catch(() => {});
+      }
 
-      // Also demonstrate real POST request to JSONPlaceholder
       const apiResponse = await apiService.createRemoteTask(newTask);
       if (apiResponse.synced) {
         setLastSyncInfo(
-          `Saved locally & POST /todos succeeded (HTTP ${apiResponse.status}, demo ID ${apiResponse.remoteId}).`
+          `Saved in SQLite & POST /todos succeeded (HTTP ${apiResponse.status}, demo ID ${apiResponse.remoteId}).`
         );
       } else {
-        setLastSyncInfo('Saved locally to AsyncStorage (offline / API unreachable).');
+        setLastSyncInfo('Saved locally in SQLite (offline / API unreachable).');
       }
 
       return newTask;
     },
-    [persistTasks]
+    [persistTaskToDb]
   );
 
   const updateTask = useCallback(
@@ -218,28 +272,54 @@ export function TaskProvider({ children }) {
       const target = tasks.find((t) => t.id === taskId);
       if (!target) return null;
 
+      const now = new Date().toISOString();
+      const nextStatus = updates.status ?? target.status;
+      const completedAt =
+        nextStatus === TASK_STATUSES.COMPLETED
+          ? target.completedAt || now
+          : null;
+
       const updatedTask = {
         ...target,
         ...updates,
-        updatedAt: new Date().toISOString(),
+        updatedAt: now,
+        completedAt,
       };
 
-      setTasks((prev) => {
-        const next = prev.map((task) => (task.id === taskId ? updatedTask : task));
-        persistTasks(next);
-        return next;
-      });
+      setTasks((prev) => prev.map((t) => (t.id === taskId ? updatedTask : t)));
+      await persistTaskToDb(updatedTask);
+
+      // Spawn next occurrence if a recurring task was just completed
+      if (
+        target.status !== TASK_STATUSES.COMPLETED &&
+        nextStatus === TASK_STATUSES.COMPLETED &&
+        updatedTask.recurrence &&
+        updatedTask.recurrence !== 'none'
+      ) {
+        const nextDue = computeNextRecurrenceDate(updatedTask.dueDate, updatedTask.recurrence);
+        await addTask({
+          title: updatedTask.title,
+          description: updatedTask.description,
+          notes: updatedTask.notes,
+          dueDate: nextDue,
+          priority: updatedTask.priority,
+          category: updatedTask.category,
+          status: TASK_STATUSES.PENDING,
+          recurrence: updatedTask.recurrence,
+          estimatedMinutes: updatedTask.estimatedMinutes,
+        });
+      }
 
       const apiResponse = await apiService.updateRemoteTask(updatedTask);
       if (apiResponse.synced) {
-        setLastSyncInfo(`Updated locally & PATCH /todos succeeded (HTTP ${apiResponse.status}).`);
+        setLastSyncInfo(`Updated in SQLite & PATCH /todos succeeded (HTTP ${apiResponse.status}).`);
       } else {
-        setLastSyncInfo('Updated locally in AsyncStorage (offline / API unreachable).');
+        setLastSyncInfo('Updated locally in SQLite (offline / API unreachable).');
       }
 
       return updatedTask;
     },
-    [tasks, persistTasks]
+    [tasks, persistTaskToDb, addTask]
   );
 
   const toggleTaskStatus = useCallback(
@@ -258,33 +338,87 @@ export function TaskProvider({ children }) {
   const deleteTask = useCallback(
     async (taskId) => {
       const target = tasks.find((t) => t.id === taskId);
-
-      setTasks((prev) => {
-        const next = prev.filter((t) => t.id !== taskId);
-        persistTasks(next);
-        return next;
-      });
+      setTasks((prev) => prev.filter((t) => t.id !== taskId));
+      if (user?.id) {
+        await databaseService.deleteTask(user.id, taskId).catch((err) => setStorageError(err.message));
+      }
 
       if (target) {
         const apiResponse = await apiService.deleteRemoteTask(target);
         if (apiResponse.synced) {
-          setLastSyncInfo(`Deleted locally & DELETE /todos succeeded (HTTP ${apiResponse.status}).`);
+          setLastSyncInfo(`Deleted from SQLite & DELETE /todos succeeded (HTTP ${apiResponse.status}).`);
         } else {
-          setLastSyncInfo('Deleted locally from AsyncStorage.');
+          setLastSyncInfo('Deleted locally from SQLite.');
         }
       }
     },
-    [tasks, persistTasks]
+    [tasks, user?.id]
   );
 
+  // Subtasks CRUD
+  const addSubtask = useCallback(async (taskId, title) => {
+    const trimmed = (title || '').trim();
+    if (!trimmed) return;
+    const subtask = {
+      id: `sub-${Date.now()}`,
+      taskId,
+      title: trimmed,
+      completed: false,
+      createdAt: new Date().toISOString(),
+    };
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id === taskId ? { ...t, subtasks: [...(t.subtasks || []), subtask] } : t
+      )
+    );
+    await databaseService.upsertSubtask(subtask).catch(() => {});
+  }, []);
+
+  const toggleSubtask = useCallback(
+    async (taskId, subtaskId) => {
+      let updatedSub = null;
+      setTasks((prev) =>
+        prev.map((t) => {
+          if (t.id !== taskId) return t;
+          const nextSubs = (t.subtasks || []).map((s) => {
+            if (s.id !== subtaskId) return s;
+            updatedSub = { ...s, completed: !s.completed };
+            return updatedSub;
+          });
+          return { ...t, subtasks: nextSubs };
+        })
+      );
+      if (updatedSub) {
+        await databaseService.upsertSubtask(updatedSub).catch(() => {});
+      }
+    },
+    []
+  );
+
+  const deleteSubtask = useCallback(async (taskId, subtaskId) => {
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id === taskId
+          ? { ...t, subtasks: (t.subtasks || []).filter((s) => s.id !== subtaskId) }
+          : t
+      )
+    );
+    await databaseService.deleteSubtask(subtaskId).catch(() => {});
+  }, []);
+
   const clearCompletedTasks = useCallback(async () => {
-    setTasks((prev) => {
-      const next = prev.filter((t) => t.status !== TASK_STATUSES.COMPLETED);
-      persistTasks(next);
-      return next;
-    });
-    setLastSyncInfo('Cleared completed tasks from local storage.');
-  }, [persistTasks]);
+    const completedIds = tasks
+      .filter((t) => t.status === TASK_STATUSES.COMPLETED)
+      .map((t) => t.id);
+
+    setTasks((prev) => prev.filter((t) => t.status !== TASK_STATUSES.COMPLETED));
+    if (user?.id) {
+      for (const id of completedIds) {
+        await databaseService.deleteTask(user.id, id).catch(() => {});
+      }
+    }
+    setLastSyncInfo('Cleared completed tasks from SQLite.');
+  }, [tasks, user?.id]);
 
   const updateSettings = useCallback(async (partialSettings) => {
     setSettings((prev) => {
@@ -308,6 +442,9 @@ export function TaskProvider({ children }) {
       updateTask,
       toggleTaskStatus,
       deleteTask,
+      addSubtask,
+      toggleSubtask,
+      deleteSubtask,
       syncFromApi,
       clearCompletedTasks,
       updateSettings,
@@ -325,6 +462,9 @@ export function TaskProvider({ children }) {
       updateTask,
       toggleTaskStatus,
       deleteTask,
+      addSubtask,
+      toggleSubtask,
+      deleteSubtask,
       syncFromApi,
       clearCompletedTasks,
       updateSettings,

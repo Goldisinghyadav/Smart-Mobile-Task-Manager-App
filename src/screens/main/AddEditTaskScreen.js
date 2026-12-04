@@ -1,13 +1,12 @@
 /**
- * Add / Edit Task Screen
- * Dual-purpose form screen:
- * - When opened from the "Add Task" bottom tab, creates a new task.
- * - When opened from TaskDetail with `route.params.taskId`, edits the existing task.
+ * Add / Edit Task Screen (TaskFlow Pro)
+ * Supports Title, Description, Notes, Quick Due Dates, Priority, Category,
+ * Kanban Status (To Do / In Progress / Completed), Recurrence, Time Estimate,
+ * and Attachment Links/Notes.
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -20,10 +19,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppButton } from '../../components/AppButton';
 import { AppInput } from '../../components/AppInput';
 import { FilterChip } from '../../components/FilterChip';
-import { CATEGORIES, PRIORITIES, TASK_STATUSES } from '../../constants/taskConstants';
-import { COLORS, RADII, SHADOWS, SPACING } from '../../constants/theme';
+import {
+  CATEGORIES,
+  PRIORITIES,
+  RECURRENCE_OPTIONS,
+  TASK_STATUSES,
+} from '../../constants/taskConstants';
+import { RADII, SHADOWS, SPACING } from '../../constants/theme';
 import { useResponsive } from '../../hooks/useResponsive';
 import { useTasks } from '../../hooks/useTasks';
+import { useTheme } from '../../hooks/useTheme';
 import { getOffsetDateISO } from '../../utils/dateUtils';
 import { showNoticeDialog } from '../../utils/platformAlert';
 import { validateTaskForm } from '../../utils/validators';
@@ -36,9 +41,13 @@ const QUICK_DATES = [
 ];
 
 export function AddEditTaskScreen({ navigation, route }) {
-  const { horizontalPadding, cardPadding, scaleFont } = useResponsive();
+  const { colors } = useTheme();
+  const { horizontalPadding, cardPadding } = useResponsive();
   const { tasks, addTask, updateTask } = useTasks();
+
   const editTaskId = route?.params?.taskId || null;
+  const prefillDueDate = route?.params?.prefillDueDate || null;
+
   const existingTask = useMemo(
     () => (editTaskId ? tasks.find((t) => t.id === editTaskId) : null),
     [editTaskId, tasks]
@@ -47,10 +56,14 @@ export function AddEditTaskScreen({ navigation, route }) {
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [dueDate, setDueDate] = useState(getOffsetDateISO(0));
+  const [notes, setNotes] = useState('');
+  const [dueDate, setDueDate] = useState(prefillDueDate || getOffsetDateISO(0));
   const [priority, setPriority] = useState('Medium');
   const [category, setCategory] = useState('Personal');
   const [status, setStatus] = useState(TASK_STATUSES.PENDING);
+  const [recurrence, setRecurrence] = useState('none');
+  const [estimatedMinutes, setEstimatedMinutes] = useState('30');
+  const [attachmentNote, setAttachmentNote] = useState('');
   const [errors, setErrors] = useState({});
   const [isSaving, setIsSaving] = useState(false);
 
@@ -58,22 +71,18 @@ export function AddEditTaskScreen({ navigation, route }) {
     if (existingTask) {
       setTitle(existingTask.title || '');
       setDescription(existingTask.description || '');
+      setNotes(existingTask.notes || '');
       setDueDate(existingTask.dueDate || getOffsetDateISO(0));
       setPriority(existingTask.priority || 'Medium');
       setCategory(existingTask.category || 'Personal');
       setStatus(existingTask.status || TASK_STATUSES.PENDING);
+      setRecurrence(existingTask.recurrence || 'none');
+      setEstimatedMinutes(String(existingTask.estimatedMinutes ?? 30));
+      setAttachmentNote(existingTask.attachments?.[0] || '');
+    } else if (prefillDueDate) {
+      setDueDate(prefillDueDate);
     }
-  }, [existingTask]);
-
-  const resetForm = () => {
-    setTitle('');
-    setDescription('');
-    setDueDate(getOffsetDateISO(0));
-    setPriority('Medium');
-    setCategory('Personal');
-    setStatus(TASK_STATUSES.PENDING);
-    setErrors({});
-  };
+  }, [existingTask, prefillDueDate]);
 
   const handleSave = async () => {
     const validationErrors = validateTaskForm({ title, dueDate });
@@ -85,39 +94,39 @@ export function AddEditTaskScreen({ navigation, route }) {
     setErrors({});
     setIsSaving(true);
 
+    const attachments = attachmentNote.trim() ? [attachmentNote.trim()] : [];
+    const parsedEst = Math.max(5, Number(estimatedMinutes) || 30);
+
     try {
       if (isEditMode) {
         await updateTask(existingTask.id, {
           title: title.trim(),
           description: description.trim(),
+          notes: notes.trim(),
           dueDate: dueDate.trim(),
           priority,
           category,
           status,
+          recurrence,
+          estimatedMinutes: parsedEst,
+          attachments,
         });
         navigation.goBack();
       } else {
         await addTask({
           title,
           description,
+          notes,
           dueDate: dueDate.trim(),
           priority,
           category,
           status,
+          recurrence,
+          estimatedMinutes: parsedEst,
+          attachments,
         });
-        resetForm();
-        if (Platform.OS === 'web') {
-          showNoticeDialog('Task Created', 'Your task has been saved locally and synced.');
-          navigation.navigate('AllTasksTab');
-        } else {
-          Alert.alert('Task Created', 'Your task has been saved locally and synced.', [
-            {
-              text: 'View Tasks',
-              onPress: () => navigation.navigate('AllTasksTab'),
-            },
-            { text: 'Add Another', style: 'cancel' },
-          ]);
-        }
+        showNoticeDialog('Task Created', 'Saved to local SQLite and synced.');
+        navigation.goBack();
       }
     } catch (error) {
       showNoticeDialog('Save Error', error.message || 'Could not save task.');
@@ -127,7 +136,7 @@ export function AddEditTaskScreen({ navigation, route }) {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={[isEditMode ? 'bottom' : 'top']}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]} edges={['bottom']}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.flex}
@@ -137,18 +146,16 @@ export function AddEditTaskScreen({ navigation, route }) {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {!isEditMode ? (
-            <Text style={[styles.screenTitle, { fontSize: scaleFont(24) }]}>
-              Create New Task
-            </Text>
-          ) : null}
-          <Text style={styles.screenSubtitle}>
-            {isEditMode
-              ? 'Update task details, due date, priority, or status.'
-              : 'Organize your work with a clear title, priority, and due date.'}
-          </Text>
-
-          <View style={[styles.card, { padding: cardPadding }]}>
+          <View
+            style={[
+              styles.card,
+              {
+                padding: cardPadding,
+                backgroundColor: colors.surface,
+                borderColor: colors.borderLight,
+              },
+            ]}
+          >
             <AppInput
               label="Task Title *"
               value={title}
@@ -156,7 +163,7 @@ export function AddEditTaskScreen({ navigation, route }) {
                 setTitle(text);
                 if (errors.title) setErrors((prev) => ({ ...prev, title: '' }));
               }}
-              placeholder="e.g. Prepare React Native interview demo"
+              placeholder="e.g. Build TaskFlow Pro analytics"
               icon="create-outline"
               error={errors.title}
             />
@@ -165,13 +172,21 @@ export function AddEditTaskScreen({ navigation, route }) {
               label="Description"
               value={description}
               onChangeText={setDescription}
-              placeholder="Add notes, links, or checklist details..."
+              placeholder="Short summary..."
               icon="document-text-outline"
               multiline
             />
 
-            {/* Quick Due Date Picker */}
-            <Text style={styles.sectionLabel}>Quick Due Date</Text>
+            <AppInput
+              label="Notes"
+              value={notes}
+              onChangeText={setNotes}
+              placeholder="Detailed notes or acceptance criteria..."
+              icon="reader-outline"
+              multiline
+            />
+
+            <Text style={[styles.sectionLabel, { color: colors.textPrimary }]}>Quick Due Date</Text>
             <View style={styles.chipWrap}>
               {QUICK_DATES.map((preset) => {
                 const targetISO = getOffsetDateISO(preset.offset);
@@ -201,8 +216,25 @@ export function AddEditTaskScreen({ navigation, route }) {
               error={errors.dueDate}
             />
 
-            {/* Priority Selector */}
-            <Text style={styles.sectionLabel}>Priority</Text>
+            <AppInput
+              label="Estimated Time (minutes)"
+              value={estimatedMinutes}
+              onChangeText={setEstimatedMinutes}
+              placeholder="30"
+              icon="timer-outline"
+              keyboardType="numeric"
+            />
+
+            <AppInput
+              label="Attachment / Reference Link (optional)"
+              value={attachmentNote}
+              onChangeText={setAttachmentNote}
+              placeholder="https://... or file reference"
+              icon="attach-outline"
+              autoCapitalize="none"
+            />
+
+            <Text style={[styles.sectionLabel, { color: colors.textPrimary }]}>Priority</Text>
             <View style={styles.chipWrap}>
               {PRIORITIES.map((p) => (
                 <FilterChip
@@ -216,8 +248,7 @@ export function AddEditTaskScreen({ navigation, route }) {
               ))}
             </View>
 
-            {/* Category Selector */}
-            <Text style={styles.sectionLabel}>Category</Text>
+            <Text style={[styles.sectionLabel, { color: colors.textPrimary }]}>Category</Text>
             <View style={styles.chipWrap}>
               {CATEGORIES.map((cat) => (
                 <FilterChip
@@ -231,41 +262,49 @@ export function AddEditTaskScreen({ navigation, route }) {
               ))}
             </View>
 
-            {/* Status Selector */}
-            <Text style={styles.sectionLabel}>Status</Text>
+            <Text style={[styles.sectionLabel, { color: colors.textPrimary }]}>Recurrence</Text>
+            <View style={styles.chipWrap}>
+              {RECURRENCE_OPTIONS.map((r) => (
+                <FilterChip
+                  key={r.id}
+                  label={r.label}
+                  selected={recurrence === r.id}
+                  onPress={() => setRecurrence(r.id)}
+                />
+              ))}
+            </View>
+
+            <Text style={[styles.sectionLabel, { color: colors.textPrimary }]}>Status</Text>
             <View style={styles.statusRow}>
-              <TouchableOpacity
-                onPress={() => setStatus(TASK_STATUSES.PENDING)}
-                style={[
-                  styles.statusOption,
-                  status === TASK_STATUSES.PENDING && styles.statusPendingActive,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.statusOptionText,
-                    status === TASK_STATUSES.PENDING && { color: COLORS.warning },
-                  ]}
-                >
-                  Pending
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => setStatus(TASK_STATUSES.COMPLETED)}
-                style={[
-                  styles.statusOption,
-                  status === TASK_STATUSES.COMPLETED && styles.statusCompletedActive,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.statusOptionText,
-                    status === TASK_STATUSES.COMPLETED && { color: COLORS.success },
-                  ]}
-                >
-                  Completed
-                </Text>
-              </TouchableOpacity>
+              {[
+                { key: TASK_STATUSES.PENDING, label: 'To Do', color: colors.warning },
+                { key: TASK_STATUSES.IN_PROGRESS, label: 'In Progress', color: colors.info },
+                { key: TASK_STATUSES.COMPLETED, label: 'Done', color: colors.success },
+              ].map((s) => {
+                const active = status === s.key;
+                return (
+                  <TouchableOpacity
+                    key={s.key}
+                    onPress={() => setStatus(s.key)}
+                    style={[
+                      styles.statusOption,
+                      {
+                        backgroundColor: active ? colors.primarySoft : colors.surfaceSecondary,
+                        borderColor: active ? s.color : colors.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.statusOptionText,
+                        { color: active ? s.color : colors.textSecondary },
+                      ]}
+                    >
+                      {s.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
 
             <AppButton
@@ -283,40 +322,17 @@ export function AddEditTaskScreen({ navigation, route }) {
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: COLORS.background,
-  },
-  flex: {
-    flex: 1,
-  },
-  scrollContent: {
-    padding: SPACING.xl,
-    paddingBottom: SPACING.xxxl,
-  },
-  screenTitle: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: COLORS.textPrimary,
-  },
-  screenSubtitle: {
-    fontSize: 14,
-    color: COLORS.textSecondary,
-    marginTop: 4,
-    marginBottom: SPACING.lg,
-  },
+  safeArea: { flex: 1 },
+  flex: { flex: 1 },
+  scrollContent: { paddingTop: SPACING.md, paddingBottom: SPACING.xxxl },
   card: {
-    backgroundColor: COLORS.surface,
     borderRadius: RADII.xl,
-    padding: SPACING.xl,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
     ...SHADOWS.card,
   },
   sectionLabel: {
     fontSize: 13,
     fontWeight: '600',
-    color: COLORS.textPrimary,
     marginBottom: SPACING.sm,
   },
   chipWrap: {
@@ -327,7 +343,7 @@ const styles = StyleSheet.create({
   },
   statusRow: {
     flexDirection: 'row',
-    gap: SPACING.md,
+    gap: SPACING.sm,
     marginBottom: SPACING.xl,
   },
   statusOption: {
@@ -335,25 +351,9 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.border,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: COLORS.surfaceSecondary,
   },
-  statusPendingActive: {
-    backgroundColor: COLORS.warningSoft,
-    borderColor: COLORS.warning,
-  },
-  statusCompletedActive: {
-    backgroundColor: COLORS.successSoft,
-    borderColor: COLORS.success,
-  },
-  statusOptionText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: COLORS.textSecondary,
-  },
-  submitBtn: {
-    marginTop: SPACING.xs,
-  },
+  statusOptionText: { fontSize: 13, fontWeight: '700' },
+  submitBtn: { marginTop: SPACING.xs },
 });

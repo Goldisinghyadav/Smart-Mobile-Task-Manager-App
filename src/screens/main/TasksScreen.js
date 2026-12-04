@@ -1,11 +1,7 @@
 /**
- * All Tasks Screen
- * Features:
- * - Search by task title or description
- * - Filter by Category, Priority, and Status
- * - Sort by Due Date (ascending / descending)
- * - Separate Pending and Completed task sections inside a performant FlatList
- * - Pull-to-refresh to sync sample tasks from JSONPlaceholder API
+ * All Tasks & Kanban Board Screen (TaskFlow Pro)
+ * Supports List View (FlatList with Pending / In Progress / Completed) and
+ * Kanban Board View (To Do, In Progress, Completed horizontal columns).
  */
 
 import React, { useCallback, useMemo, useState } from 'react';
@@ -26,22 +22,32 @@ import { FilterChip } from '../../components/FilterChip';
 import { OfflineBanner } from '../../components/OfflineBanner';
 import { TaskCard } from '../../components/TaskCard';
 import { CATEGORIES, PRIORITIES, TASK_STATUSES } from '../../constants/taskConstants';
-import { COLORS, RADII, SPACING } from '../../constants/theme';
+import { RADII, SHADOWS, SPACING } from '../../constants/theme';
 import { useResponsive } from '../../hooks/useResponsive';
 import { useTasks } from '../../hooks/useTasks';
+import { useTheme } from '../../hooks/useTheme';
 import { filterAndSortTasks } from '../../utils/taskHelpers';
 
+const KANBAN_COLUMNS = [
+  { key: TASK_STATUSES.PENDING, title: 'To Do', colorKey: 'warning' },
+  { key: TASK_STATUSES.IN_PROGRESS, title: 'In Progress', colorKey: 'info' },
+  { key: TASK_STATUSES.COMPLETED, title: 'Completed', colorKey: 'success' },
+];
+
 export function TasksScreen({ navigation }) {
-  const { horizontalPadding, scaleFont } = useResponsive();
+  const { colors } = useTheme();
+  const { horizontalPadding, width, scaleFont } = useResponsive();
   const {
     tasks,
     isSyncing,
     apiError,
     isOffline,
     toggleTaskStatus,
+    updateTask,
     syncFromApi,
   } = useTasks();
 
+  const [layoutMode, setLayoutMode] = useState('list'); // 'list' | 'kanban'
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [selectedPriority, setSelectedPriority] = useState('All');
@@ -60,22 +66,22 @@ export function TasksScreen({ navigation }) {
     [tasks, searchQuery, selectedCategory, selectedPriority, selectedStatus, sortOrder]
   );
 
-  // Build flat list data with separate Pending and Completed headers
   const listItems = useMemo(() => {
-    const pending = filteredTasks.filter((t) => t.status === TASK_STATUSES.PENDING);
+    const todo = filteredTasks.filter((t) => t.status === TASK_STATUSES.PENDING);
+    const inProgress = filteredTasks.filter((t) => t.status === TASK_STATUSES.IN_PROGRESS);
     const completed = filteredTasks.filter((t) => t.status === TASK_STATUSES.COMPLETED);
 
     const items = [];
-    if (pending.length > 0) {
-      items.push({ type: 'header', id: 'header-pending', title: `Pending (${pending.length})` });
-      pending.forEach((task) => items.push({ type: 'task', id: task.id, task }));
+    if (inProgress.length > 0) {
+      items.push({ type: 'header', id: 'header-prog', title: `In Progress (${inProgress.length})` });
+      inProgress.forEach((task) => items.push({ type: 'task', id: task.id, task }));
+    }
+    if (todo.length > 0) {
+      items.push({ type: 'header', id: 'header-todo', title: `To Do (${todo.length})` });
+      todo.forEach((task) => items.push({ type: 'task', id: task.id, task }));
     }
     if (completed.length > 0) {
-      items.push({
-        type: 'header',
-        id: 'header-completed',
-        title: `Completed (${completed.length})`,
-      });
+      items.push({ type: 'header', id: 'header-done', title: `Completed (${completed.length})` });
       completed.forEach((task) => items.push({ type: 'task', id: task.id, task }));
     }
     return items;
@@ -105,7 +111,11 @@ export function TasksScreen({ navigation }) {
   const renderItem = useCallback(
     ({ item }) => {
       if (item.type === 'header') {
-        return <Text style={styles.groupHeader}>{item.title}</Text>;
+        return (
+          <Text style={[styles.groupHeader, { color: colors.textSecondary }]}>
+            {item.title}
+          </Text>
+        );
       }
       return (
         <TaskCard
@@ -115,52 +125,81 @@ export function TasksScreen({ navigation }) {
         />
       );
     },
-    [handleOpenTask, toggleTaskStatus]
+    [handleOpenTask, toggleTaskStatus, colors.textSecondary]
   );
 
+  const columnWidth = Math.min(290, Math.max(245, width * 0.72));
+
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]} edges={['bottom']}>
       <View style={[styles.container, { paddingHorizontal: horizontalPadding }]}>
-        {/* Title & Sort Toggle */}
+        {/* Header controls */}
         <View style={styles.topRow}>
-          <Text style={[styles.screenTitle, { fontSize: scaleFont(24) }]}>All Tasks</Text>
-          <TouchableOpacity
-            onPress={() => setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
-            style={styles.sortButton}
-          >
-            <Ionicons name="swap-vertical-outline" size={16} color={COLORS.primary} />
-            <Text style={styles.sortText}>
-              Due {sortOrder === 'asc' ? 'Earliest' : 'Latest'}
-            </Text>
-          </TouchableOpacity>
+          <Text style={[styles.screenTitle, { color: colors.textPrimary, fontSize: scaleFont(22) }]}>
+            Tasks & Board
+          </Text>
+          <View style={styles.topActions}>
+            <View style={[styles.modeToggle, { backgroundColor: colors.surfaceSecondary }]}>
+              <TouchableOpacity
+                onPress={() => setLayoutMode('list')}
+                style={[styles.modeBtn, layoutMode === 'list' && { backgroundColor: colors.primary }]}
+              >
+                <Ionicons
+                  name="list-outline"
+                  size={16}
+                  color={layoutMode === 'list' ? colors.textInverse : colors.textSecondary}
+                />
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setLayoutMode('kanban')}
+                style={[styles.modeBtn, layoutMode === 'kanban' && { backgroundColor: colors.primary }]}
+              >
+                <Ionicons
+                  name="albums-outline"
+                  size={16}
+                  color={layoutMode === 'kanban' ? colors.textInverse : colors.textSecondary}
+                />
+              </TouchableOpacity>
+            </View>
+
+            <TouchableOpacity
+              onPress={() => setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
+              style={[styles.sortButton, { backgroundColor: colors.primarySoft }]}
+            >
+              <Ionicons name="swap-vertical-outline" size={15} color={colors.primary} />
+              <Text style={[styles.sortText, { color: colors.primary }]}>
+                {sortOrder === 'asc' ? 'Earliest' : 'Latest'}
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         <OfflineBanner isOffline={isOffline} errorMessage={apiError || null} />
 
-        {/* Search Bar */}
-        <View style={styles.searchBar}>
-          <Ionicons name="search-outline" size={19} color={COLORS.textMuted} />
+        {/* Search */}
+        <View
+          style={[
+            styles.searchBar,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <Ionicons name="search-outline" size={18} color={colors.textMuted} />
           <TextInput
             value={searchQuery}
             onChangeText={setSearchQuery}
-            placeholder="Search tasks by title..."
-            placeholderTextColor={COLORS.textMuted}
-            style={styles.searchInput}
+            placeholder="Search tasks..."
+            placeholderTextColor={colors.textMuted}
+            style={[styles.searchInput, { color: colors.textPrimary }]}
           />
           {searchQuery ? (
             <TouchableOpacity onPress={() => setSearchQuery('')}>
-              <Ionicons name="close-circle" size={19} color={COLORS.textMuted} />
+              <Ionicons name="close-circle" size={18} color={colors.textMuted} />
             </TouchableOpacity>
           ) : null}
         </View>
 
-        {/* Category Filter Chips */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.chipScroll}
-          contentContainerStyle={styles.chipRow}
-        >
+        {/* Category Chips */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll}>
           <FilterChip
             label="All Categories"
             selected={selectedCategory === 'All'}
@@ -178,31 +217,32 @@ export function TasksScreen({ navigation }) {
           ))}
         </ScrollView>
 
-        {/* Priority & Status Filter Chips */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.chipScroll}
-          contentContainerStyle={styles.chipRow}
-        >
+        {/* Priority & Status Chips */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll}>
           <FilterChip
             label="All Status"
             selected={selectedStatus === 'All'}
             onPress={() => setSelectedStatus('All')}
           />
           <FilterChip
-            label="Pending"
+            label="To Do"
             selected={selectedStatus === TASK_STATUSES.PENDING}
-            activeColor={COLORS.warning}
+            activeColor={colors.warning}
             onPress={() => setSelectedStatus(TASK_STATUSES.PENDING)}
+          />
+          <FilterChip
+            label="In Progress"
+            selected={selectedStatus === TASK_STATUSES.IN_PROGRESS}
+            activeColor={colors.info}
+            onPress={() => setSelectedStatus(TASK_STATUSES.IN_PROGRESS)}
           />
           <FilterChip
             label="Completed"
             selected={selectedStatus === TASK_STATUSES.COMPLETED}
-            activeColor={COLORS.success}
+            activeColor={colors.success}
             onPress={() => setSelectedStatus(TASK_STATUSES.COMPLETED)}
           />
-          <View style={styles.chipDivider} />
+          <View style={[styles.chipDivider, { backgroundColor: colors.border }]} />
           <FilterChip
             label="All Priorities"
             selected={selectedPriority === 'All'}
@@ -221,140 +261,187 @@ export function TasksScreen({ navigation }) {
 
         {hasActiveFilters ? (
           <TouchableOpacity onPress={resetFilters} style={styles.clearFiltersRow}>
-            <Ionicons name="refresh-outline" size={14} color={COLORS.primary} />
-            <Text style={styles.clearFiltersText}>Clear active filters</Text>
+            <Ionicons name="refresh-outline" size={14} color={colors.primary} />
+            <Text style={[styles.clearFiltersText, { color: colors.primary }]}>
+              Clear active filters
+            </Text>
           </TouchableOpacity>
         ) : null}
 
-        {/* Task FlatList */}
-        <FlatList
-          data={listItems}
-          keyExtractor={(item) => item.id}
-          renderItem={renderItem}
-          contentContainerStyle={styles.listContent}
-          showsVerticalScrollIndicator={false}
-          removeClippedSubviews
-          initialNumToRender={10}
-          refreshControl={
-            <RefreshControl
-              refreshing={isSyncing}
-              onRefresh={() => syncFromApi()}
-              tintColor={COLORS.primary}
-              colors={[COLORS.primary]}
-            />
-          }
-          ListEmptyComponent={
-            <EmptyState
-              icon="search-outline"
-              title={hasActiveFilters ? 'No matching tasks' : 'Your task list is empty'}
-              subtitle={
-                hasActiveFilters
-                  ? 'Try clearing your search or filter selections.'
-                  : 'Create your first task to start tracking your progress.'
-              }
-              actionLabel={hasActiveFilters ? 'Reset Filters' : 'Add Task'}
-              onAction={
-                hasActiveFilters
-                  ? resetFilters
-                  : () => navigation.navigate('AddTaskTab')
-              }
-            />
-          }
-        />
+        {layoutMode === 'list' ? (
+          <FlatList
+            data={listItems}
+            keyExtractor={(item) => item.id}
+            renderItem={renderItem}
+            contentContainerStyle={styles.listContent}
+            showsVerticalScrollIndicator={false}
+            removeClippedSubviews
+            initialNumToRender={10}
+            refreshControl={
+              <RefreshControl
+                refreshing={isSyncing}
+                onRefresh={() => syncFromApi()}
+                tintColor={colors.primary}
+                colors={[colors.primary]}
+              />
+            }
+            ListEmptyComponent={
+              <EmptyState
+                icon="search-outline"
+                title={hasActiveFilters ? 'No matching tasks' : 'No tasks yet'}
+                subtitle="Try clearing filters or create a new task."
+                actionLabel={hasActiveFilters ? 'Reset Filters' : 'Add Task'}
+                onAction={hasActiveFilters ? resetFilters : () => navigation.navigate('AddTask')}
+              />
+            }
+          />
+        ) : (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.kanbanRow}
+          >
+            {KANBAN_COLUMNS.map((col) => {
+              const colTasks = filteredTasks.filter((t) => t.status === col.key);
+              const accent = colors[col.colorKey];
+              return (
+                <View
+                  key={col.key}
+                  style={[
+                    styles.kanbanCol,
+                    {
+                      width: columnWidth,
+                      backgroundColor: colors.surface,
+                      borderColor: colors.borderLight,
+                    },
+                  ]}
+                >
+                  <View style={styles.kanbanHeader}>
+                    <View style={[styles.kanbanDot, { backgroundColor: accent }]} />
+                    <Text style={[styles.kanbanTitle, { color: colors.textPrimary }]}>
+                      {col.title} ({colTasks.length})
+                    </Text>
+                  </View>
+
+                  <ScrollView showsVerticalScrollIndicator={false}>
+                    {colTasks.length === 0 ? (
+                      <Text style={[styles.kanbanEmpty, { color: colors.textMuted }]}>
+                        No tasks in {col.title}
+                      </Text>
+                    ) : (
+                      colTasks.map((task) => (
+                        <View
+                          key={task.id}
+                          style={[
+                            styles.kanbanCard,
+                            {
+                              backgroundColor: colors.surfaceElevated,
+                              borderColor: colors.border,
+                            },
+                          ]}
+                        >
+                          <TouchableOpacity
+                            onPress={() => navigation.navigate('TaskDetail', { taskId: task.id })}
+                          >
+                            <Text style={[styles.kanbanCardTitle, { color: colors.textPrimary }]}>
+                              {task.title}
+                            </Text>
+                            <Text style={[styles.kanbanCardMeta, { color: colors.textSecondary }]}>
+                              {task.priority} • {task.category} • {task.dueDate}
+                            </Text>
+                          </TouchableOpacity>
+                          <View style={styles.moveRow}>
+                            {KANBAN_COLUMNS.filter((c) => c.key !== col.key).map((dest) => (
+                              <TouchableOpacity
+                                key={dest.key}
+                                onPress={() => updateTask(task.id, { status: dest.key })}
+                                style={[styles.movePill, { backgroundColor: colors.primarySoft }]}
+                              >
+                                <Text style={[styles.movePillText, { color: colors.primary }]}>
+                                  → {dest.title}
+                                </Text>
+                              </TouchableOpacity>
+                            ))}
+                          </View>
+                        </View>
+                      ))
+                    )}
+                  </ScrollView>
+                </View>
+              );
+            })}
+          </ScrollView>
+        )}
       </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: COLORS.background,
-  },
-  container: {
-    flex: 1,
-    paddingHorizontal: SPACING.xl,
-    paddingTop: SPACING.md,
-  },
+  safeArea: { flex: 1 },
+  container: { flex: 1, paddingTop: SPACING.sm },
   topRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: SPACING.md,
   },
-  screenTitle: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: COLORS.textPrimary,
-  },
+  screenTitle: { fontWeight: '700' },
+  topActions: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
+  modeToggle: { flexDirection: 'row', borderRadius: RADII.pill, padding: 3 },
+  modeBtn: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: RADII.pill },
   sortButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.primarySoft,
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.sm,
     borderRadius: RADII.pill,
   },
-  sortText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: COLORS.primary,
-    marginLeft: 4,
-  },
+  sortText: { fontSize: 12, fontWeight: '600', marginLeft: 4 },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.surface,
     borderRadius: RADII.md,
     paddingHorizontal: SPACING.md,
-    height: 46,
+    height: 44,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    marginBottom: SPACING.md,
-  },
-  searchInput: {
-    flex: 1,
-    marginLeft: SPACING.sm,
-    fontSize: 14,
-    color: COLORS.textPrimary,
-  },
-  chipScroll: {
-    flexGrow: 0,
     marginBottom: SPACING.sm,
   },
-  chipRow: {
-    alignItems: 'center',
-    paddingVertical: 2,
-  },
-  chipDivider: {
-    width: 1,
-    height: 20,
-    backgroundColor: COLORS.border,
-    marginRight: SPACING.sm,
-  },
-  clearFiltersRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    marginVertical: SPACING.xs,
-  },
-  clearFiltersText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: COLORS.primary,
-    marginLeft: 4,
-  },
-  listContent: {
-    paddingTop: SPACING.sm,
-    paddingBottom: SPACING.xxxl,
-  },
+  searchInput: { flex: 1, marginLeft: SPACING.sm, fontSize: 14 },
+  chipScroll: { flexGrow: 0, marginBottom: SPACING.sm },
+  chipDivider: { width: 1, height: 20, marginRight: SPACING.sm, alignSelf: 'center' },
+  clearFiltersRow: { flexDirection: 'row', alignItems: 'center', marginBottom: SPACING.xs },
+  clearFiltersText: { fontSize: 12, fontWeight: '600', marginLeft: 4 },
+  listContent: { paddingTop: SPACING.sm, paddingBottom: SPACING.xxxl },
   groupHeader: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '700',
-    color: COLORS.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginTop: SPACING.sm,
-    marginBottom: SPACING.sm + 2,
+    marginBottom: SPACING.sm,
   },
+  kanbanRow: { paddingVertical: SPACING.sm, gap: SPACING.md },
+  kanbanCol: {
+    borderRadius: RADII.xl,
+    padding: SPACING.md,
+    borderWidth: 1,
+    maxHeight: '100%',
+    ...SHADOWS.card,
+  },
+  kanbanHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: SPACING.md },
+  kanbanDot: { width: 10, height: 10, borderRadius: 5 },
+  kanbanTitle: { fontSize: 14, fontWeight: '700' },
+  kanbanEmpty: { fontSize: 12, textAlign: 'center', paddingVertical: SPACING.xl },
+  kanbanCard: {
+    borderRadius: RADII.md,
+    padding: SPACING.md,
+    borderWidth: 1,
+    marginBottom: SPACING.sm,
+  },
+  kanbanCardTitle: { fontSize: 14, fontWeight: '600' },
+  kanbanCardMeta: { fontSize: 11, marginTop: 4 },
+  moveRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: SPACING.sm },
+  movePill: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: RADII.pill },
+  movePillText: { fontSize: 11, fontWeight: '700' },
 });

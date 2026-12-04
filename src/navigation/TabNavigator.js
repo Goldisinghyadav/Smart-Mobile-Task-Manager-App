@@ -1,21 +1,24 @@
 /**
- * Bottom Tab Navigator
- * Primary in-app navigation across Home, All Tasks, Add Task, and Profile.
+ * Bottom Tab Navigator (TaskFlow Pro)
+ * 6 main navigation sections: Home, Planner, Focus, Insights, Habits, Profile.
  */
 
 import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS } from '../constants/theme';
-import { AddEditTaskScreen } from '../screens/main/AddEditTaskScreen';
+import { useTheme } from '../hooks/useTheme';
+import { FocusScreen } from '../screens/main/FocusScreen';
+import { HabitsScreen } from '../screens/main/HabitsScreen';
 import { HomeScreen } from '../screens/main/HomeScreen';
+import { InsightsScreen } from '../screens/main/InsightsScreen';
+import { PlannerScreen } from '../screens/main/PlannerScreen';
 import { ProfileScreen } from '../screens/main/ProfileScreen';
-import { TasksScreen } from '../screens/main/TasksScreen';
 
 const Tab = createBottomTabNavigator();
 
 export function TabNavigator() {
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const bottomPadding = Math.max(insets.bottom, 8);
 
@@ -23,41 +26,39 @@ export function TabNavigator() {
     <Tab.Navigator
       screenOptions={({ route }) => ({
         headerShown: false,
-        tabBarActiveTintColor: COLORS.primary,
-        tabBarInactiveTintColor: COLORS.textMuted,
+        tabBarActiveTintColor: colors.primary,
+        tabBarInactiveTintColor: colors.textMuted,
         tabBarHideOnKeyboard: true,
         tabBarStyle: {
-          backgroundColor: COLORS.surface,
-          borderTopColor: COLORS.borderLight,
+          backgroundColor: colors.surface,
+          borderTopColor: colors.borderLight,
           borderTopWidth: 1,
           height: 58 + bottomPadding,
           paddingBottom: bottomPadding,
-          paddingTop: 8,
+          paddingTop: 6,
         },
         tabBarLabelStyle: {
-          fontSize: 11,
+          fontSize: 10,
           fontWeight: '600',
         },
-        tabBarIcon: ({ focused, color, size }) => {
+        tabBarIcon: ({ focused, color }) => {
           let iconName = 'home-outline';
+          if (route.name === 'HomeTab') iconName = focused ? 'home' : 'home-outline';
+          else if (route.name === 'PlannerTab') iconName = focused ? 'calendar' : 'calendar-outline';
+          else if (route.name === 'FocusTab') iconName = focused ? 'timer' : 'timer-outline';
+          else if (route.name === 'InsightsTab') iconName = focused ? 'bar-chart' : 'bar-chart-outline';
+          else if (route.name === 'HabitsTab') iconName = focused ? 'flame' : 'flame-outline';
+          else if (route.name === 'ProfileTab') iconName = focused ? 'person' : 'person-outline';
 
-          if (route.name === 'HomeTab') {
-            iconName = focused ? 'home' : 'home-outline';
-          } else if (route.name === 'AllTasksTab') {
-            iconName = focused ? 'list' : 'list-outline';
-          } else if (route.name === 'AddTaskTab') {
-            iconName = focused ? 'add-circle' : 'add-circle-outline';
-          } else if (route.name === 'ProfileTab') {
-            iconName = focused ? 'person' : 'person-outline';
-          }
-
-          return <Ionicons name={iconName} size={size} color={color} />;
+          return <Ionicons name={iconName} size={21} color={color} />;
         },
       })}
     >
       <Tab.Screen name="HomeTab" component={HomeScreen} options={{ title: 'Home' }} />
-      <Tab.Screen name="AllTasksTab" component={TasksScreen} options={{ title: 'All Tasks' }} />
-      <Tab.Screen name="AddTaskTab" component={AddEditTaskScreen} options={{ title: 'Add Task' }} />
+      <Tab.Screen name="PlannerTab" component={PlannerScreen} options={{ title: 'Planner' }} />
+      <Tab.Screen name="FocusTab" component={FocusScreen} options={{ title: 'Focus' }} />
+      <Tab.Screen name="InsightsTab" component={InsightsScreen} options={{ title: 'Insights' }} />
+      <Tab.Screen name="HabitsTab" component={HabitsScreen} options={{ title: 'Habits' }} />
       <Tab.Screen name="ProfileTab" component={ProfileScreen} options={{ title: 'Profile' }} />
     </Tab.Navigator>
   );

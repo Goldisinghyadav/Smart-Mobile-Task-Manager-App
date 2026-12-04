@@ -1,29 +1,39 @@
 /**
- * Offline / API Status Banner
- * Informs the user clearly when the device is offline or an API error occurred,
- * reassuring them that local AsyncStorage persistence remains active.
+ * Theme-aware Offline / API Status Banner
  */
 
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, RADII, SPACING } from '../constants/theme';
+import { RADII, SPACING } from '../constants/theme';
+import { useTheme } from '../hooks/useTheme';
 
 export function OfflineBanner({ isOffline, errorMessage }) {
+  const { colors } = useTheme();
   if (!isOffline && !errorMessage) return null;
 
   const message = isOffline
-    ? 'Offline Mode — Changes are saved locally and remain available.'
+    ? 'Offline Mode — Changes are saved locally in SQLite and remain available.'
     : errorMessage;
 
   return (
-    <View style={[styles.banner, isOffline ? styles.offlineBg : styles.errorBg]}>
+    <View
+      style={[
+        styles.banner,
+        { backgroundColor: isOffline ? colors.warningSoft : colors.dangerSoft },
+      ]}
+    >
       <Ionicons
         name={isOffline ? 'cloud-offline-outline' : 'alert-circle-outline'}
         size={18}
-        color={isOffline ? COLORS.warning : COLORS.danger}
+        color={isOffline ? colors.warning : colors.danger}
       />
-      <Text style={[styles.text, { color: isOffline ? '#92400E' : '#991B1B' }]}>
+      <Text
+        style={[
+          styles.text,
+          { color: isOffline ? colors.warning : colors.danger },
+        ]}
+      >
         {message}
       </Text>
     </View>
@@ -39,16 +49,10 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     marginBottom: SPACING.md,
   },
-  offlineBg: {
-    backgroundColor: COLORS.warningSoft,
-  },
-  errorBg: {
-    backgroundColor: COLORS.dangerSoft,
-  },
   text: {
     flex: 1,
     fontSize: 12,
-    fontWeight: '500',
+    fontWeight: '600',
     marginLeft: SPACING.sm,
   },
 });

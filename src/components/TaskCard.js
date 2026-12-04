@@ -1,28 +1,38 @@
 /**
- * Memoized Task Card Component
- *
- * Wrapped in React.memo() so FlatList only re-renders a card when its
- * specific task data changes—a key React Native performance best practice.
+ * Theme-aware Memoized Task Card Component
  */
 
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { getCategoryMeta, getPriorityMeta, TASK_STATUSES } from '../constants/taskConstants';
-import { COLORS, RADII, SHADOWS, SPACING } from '../constants/theme';
+import { RADII, SHADOWS, SPACING } from '../constants/theme';
+import { useTheme } from '../hooks/useTheme';
 import { formatDisplayDate, isOverdue } from '../utils/dateUtils';
 
 export const TaskCard = React.memo(function TaskCard({ task, onPress, onToggleStatus }) {
+  const { colors } = useTheme();
   const isCompleted = task.status === TASK_STATUSES.COMPLETED;
+  const isInProgress = task.status === TASK_STATUSES.IN_PROGRESS;
   const overdue = isOverdue(task.dueDate, task.status);
   const categoryMeta = getCategoryMeta(task.category);
   const priorityMeta = getPriorityMeta(task.priority);
+
+  const subtasksTotal = task.subtasks?.length || 0;
+  const subtasksDone = task.subtasks?.filter((s) => s.completed).length || 0;
 
   return (
     <TouchableOpacity
       activeOpacity={0.85}
       onPress={() => onPress(task)}
-      style={[styles.card, isCompleted && styles.cardCompleted]}
+      style={[
+        styles.card,
+        {
+          backgroundColor: colors.surface,
+          borderColor: colors.borderLight,
+        },
+        isCompleted && styles.cardCompleted,
+      ]}
     >
       <TouchableOpacity
         onPress={() => onToggleStatus(task.id)}
@@ -32,17 +42,22 @@ export const TaskCard = React.memo(function TaskCard({ task, onPress, onToggleSt
         accessibilityLabel={`Mark ${task.title} as ${isCompleted ? 'pending' : 'completed'}`}
         style={[
           styles.checkbox,
-          isCompleted && { backgroundColor: COLORS.success, borderColor: COLORS.success },
+          { borderColor: colors.border },
+          isCompleted && { backgroundColor: colors.success, borderColor: colors.success },
         ]}
       >
-        {isCompleted ? <Ionicons name="checkmark" size={15} color={COLORS.textInverse} /> : null}
+        {isCompleted ? <Ionicons name="checkmark" size={15} color={colors.textInverse} /> : null}
       </TouchableOpacity>
 
       <View style={styles.body}>
         <View style={styles.titleRow}>
           <Text
             numberOfLines={1}
-            style={[styles.title, isCompleted && styles.titleCompleted]}
+            style={[
+              styles.title,
+              { color: colors.textPrimary },
+              isCompleted && [styles.titleCompleted, { color: colors.textMuted }],
+            ]}
           >
             {task.title}
           </Text>
@@ -54,26 +69,49 @@ export const TaskCard = React.memo(function TaskCard({ task, onPress, onToggleSt
         </View>
 
         {task.description ? (
-          <Text numberOfLines={2} style={styles.description}>
+          <Text numberOfLines={2} style={[styles.description, { color: colors.textSecondary }]}>
             {task.description}
           </Text>
         ) : null}
 
         <View style={styles.metaRow}>
-          <View style={[styles.categoryChip, { backgroundColor: categoryMeta.bg }]}>
-            <Ionicons name={categoryMeta.icon} size={12} color={categoryMeta.color} />
-            <Text style={[styles.categoryText, { color: categoryMeta.color }]}>
-              {categoryMeta.label}
-            </Text>
+          <View style={styles.leftMeta}>
+            <View style={[styles.categoryChip, { backgroundColor: categoryMeta.bg }]}>
+              <Ionicons name={categoryMeta.icon} size={12} color={categoryMeta.color} />
+              <Text style={[styles.categoryText, { color: categoryMeta.color }]}>
+                {categoryMeta.label}
+              </Text>
+            </View>
+
+            {isInProgress ? (
+              <View style={[styles.statusChip, { backgroundColor: colors.infoSoft }]}>
+                <Text style={[styles.statusChipText, { color: colors.info }]}>In Progress</Text>
+              </View>
+            ) : null}
+
+            {subtasksTotal > 0 ? (
+              <View style={styles.subtaskPill}>
+                <Ionicons name="git-branch-outline" size={11} color={colors.textSecondary} />
+                <Text style={[styles.subtaskText, { color: colors.textSecondary }]}>
+                  {subtasksDone}/{subtasksTotal}
+                </Text>
+              </View>
+            ) : null}
           </View>
 
           <View style={styles.dateRow}>
             <Ionicons
               name={overdue ? 'warning-outline' : 'calendar-outline'}
               size={13}
-              color={overdue ? COLORS.danger : COLORS.textMuted}
+              color={overdue ? colors.danger : colors.textMuted}
             />
-            <Text style={[styles.dateText, overdue && styles.overdueText]}>
+            <Text
+              style={[
+                styles.dateText,
+                { color: colors.textSecondary },
+                overdue && { color: colors.danger, fontWeight: '600' },
+              ]}
+            >
               {formatDisplayDate(task.dueDate)}
               {overdue ? ' • Overdue' : ''}
             </Text>
@@ -88,24 +126,20 @@ const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    backgroundColor: COLORS.surface,
     borderRadius: RADII.lg,
     padding: SPACING.lg,
     marginBottom: SPACING.md,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
     ...SHADOWS.card,
   },
   cardCompleted: {
-    opacity: 0.72,
-    backgroundColor: '#FAFBFC',
+    opacity: 0.7,
   },
   checkbox: {
     width: 24,
     height: 24,
     borderRadius: 7,
     borderWidth: 2,
-    borderColor: COLORS.border,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: SPACING.md,
@@ -126,11 +160,9 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     fontSize: 15,
     fontWeight: '600',
-    color: COLORS.textPrimary,
   },
   titleCompleted: {
     textDecorationLine: 'line-through',
-    color: COLORS.textMuted,
   },
   priorityBadge: {
     paddingHorizontal: SPACING.sm,
@@ -143,7 +175,6 @@ const styles = StyleSheet.create({
   },
   description: {
     fontSize: 13,
-    color: COLORS.textSecondary,
     marginTop: 4,
     lineHeight: 18,
   },
@@ -154,6 +185,12 @@ const styles = StyleSheet.create({
     marginTop: SPACING.md,
     flexWrap: 'wrap',
     gap: SPACING.sm,
+  },
+  leftMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
   },
   categoryChip: {
     flexDirection: 'row',
@@ -167,17 +204,30 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginLeft: 4,
   },
+  statusChip: {
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: 3,
+    borderRadius: RADII.pill,
+  },
+  statusChipText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  subtaskPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  subtaskText: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
   dateRow: {
     flexDirection: 'row',
     alignItems: 'center',
   },
   dateText: {
     fontSize: 12,
-    color: COLORS.textSecondary,
     marginLeft: 4,
-  },
-  overdueText: {
-    color: COLORS.danger,
-    fontWeight: '600',
   },
 });

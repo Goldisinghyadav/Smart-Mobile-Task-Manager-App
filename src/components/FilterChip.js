@@ -1,31 +1,44 @@
 /**
- * Reusable Filter / Selector Pill Chip
+ * Theme-aware Filter / Selector Pill Chip
  */
 
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, RADII, SPACING } from '../constants/theme';
+import { RADII, SPACING } from '../constants/theme';
+import { useTheme } from '../hooks/useTheme';
 
-export function FilterChip({ label, selected, onPress, icon, activeColor = COLORS.primary }) {
+export function FilterChip({ label, selected, onPress, icon, activeColor }) {
+  const { colors } = useTheme();
+  const resolvedActive = activeColor || colors.primary;
+
   return (
     <TouchableOpacity
       activeOpacity={0.75}
       onPress={onPress}
       style={[
         styles.chip,
-        selected && { backgroundColor: activeColor, borderColor: activeColor },
+        { backgroundColor: colors.surface, borderColor: colors.border },
+        selected && { backgroundColor: resolvedActive, borderColor: resolvedActive },
       ]}
     >
       {icon ? (
         <Ionicons
           name={icon}
           size={14}
-          color={selected ? COLORS.textInverse : COLORS.textSecondary}
+          color={selected ? colors.textInverse : colors.textSecondary}
           style={styles.icon}
         />
       ) : null}
-      <Text style={[styles.label, selected && styles.labelSelected]}>{label}</Text>
+      <Text
+        style={[
+          styles.label,
+          { color: colors.textSecondary },
+          selected && { color: colors.textInverse, fontWeight: '600' },
+        ]}
+      >
+        {label}
+      </Text>
     </TouchableOpacity>
   );
 }
@@ -37,9 +50,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.md + 2,
     paddingVertical: SPACING.sm,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: COLORS.border,
     marginRight: SPACING.sm,
   },
   icon: {
@@ -48,10 +59,5 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 13,
     fontWeight: '500',
-    color: COLORS.textSecondary,
-  },
-  labelSelected: {
-    color: COLORS.textInverse,
-    fontWeight: '600',
   },
 });

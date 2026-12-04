@@ -1,12 +1,12 @@
 /**
- * Reusable Input Component
- * Includes label, left icon, optional password visibility toggle, and validation error text.
+ * Theme-aware Reusable Input Component
  */
 
 import React, { useState } from 'react';
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, RADII, SPACING } from '../constants/theme';
+import { RADII, SPACING } from '../constants/theme';
+import { useTheme } from '../hooks/useTheme';
 
 export function AppInput({
   label,
@@ -23,6 +23,7 @@ export function AppInput({
   inputStyle,
   ...rest
 }) {
+  const { colors } = useTheme();
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
 
@@ -30,20 +31,21 @@ export function AppInput({
 
   return (
     <View style={[styles.wrapper, style]}>
-      {label ? <Text style={styles.label}>{label}</Text> : null}
+      {label ? <Text style={[styles.label, { color: colors.textPrimary }]}>{label}</Text> : null}
       <View
         style={[
           styles.inputContainer,
+          { backgroundColor: colors.surfaceElevated, borderColor: colors.border },
           multiline && styles.multilineContainer,
-          isFocused && styles.focusedBorder,
-          error && styles.errorBorder,
+          isFocused && { borderColor: colors.primary, borderWidth: 1.5 },
+          error && { borderColor: colors.danger },
         ]}
       >
         {icon ? (
           <Ionicons
             name={icon}
             size={19}
-            color={error ? COLORS.danger : isFocused ? COLORS.primary : COLORS.textMuted}
+            color={error ? colors.danger : isFocused ? colors.primary : colors.textMuted}
             style={[styles.leftIcon, multiline && styles.leftIconMultiline]}
           />
         ) : null}
@@ -52,7 +54,7 @@ export function AppInput({
           value={value}
           onChangeText={onChangeText}
           placeholder={placeholder}
-          placeholderTextColor={COLORS.textMuted}
+          placeholderTextColor={colors.textMuted}
           secureTextEntry={shouldHideText}
           multiline={multiline}
           keyboardType={keyboardType}
@@ -60,7 +62,12 @@ export function AppInput({
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
           textAlignVertical={multiline ? 'top' : 'center'}
-          style={[styles.input, multiline && styles.multilineInput, inputStyle]}
+          style={[
+            styles.input,
+            { color: colors.textPrimary },
+            multiline && styles.multilineInput,
+            inputStyle,
+          ]}
           {...rest}
         />
 
@@ -73,7 +80,7 @@ export function AppInput({
             <Ionicons
               name={isPasswordVisible ? 'eye-off-outline' : 'eye-outline'}
               size={20}
-              color={COLORS.textSecondary}
+              color={colors.textSecondary}
             />
           </TouchableOpacity>
         ) : null}
@@ -81,8 +88,8 @@ export function AppInput({
 
       {error ? (
         <View style={styles.errorRow}>
-          <Ionicons name="alert-circle-outline" size={14} color={COLORS.danger} />
-          <Text style={styles.errorText}>{error}</Text>
+          <Ionicons name="alert-circle-outline" size={14} color={colors.danger} />
+          <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text>
         </View>
       ) : null}
     </View>
@@ -96,15 +103,12 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 13,
     fontWeight: '600',
-    color: COLORS.textPrimary,
     marginBottom: SPACING.xs + 2,
   },
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: COLORS.border,
     borderRadius: RADII.md,
     paddingHorizontal: SPACING.md,
     minHeight: 50,
@@ -113,13 +117,6 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     paddingVertical: SPACING.md,
     minHeight: 104,
-  },
-  focusedBorder: {
-    borderColor: COLORS.primary,
-    borderWidth: 1.5,
-  },
-  errorBorder: {
-    borderColor: COLORS.danger,
   },
   leftIcon: {
     marginRight: SPACING.sm + 2,
@@ -130,7 +127,6 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     fontSize: 15,
-    color: COLORS.textPrimary,
     paddingVertical: SPACING.sm,
   },
   multilineInput: {
@@ -146,7 +142,6 @@ const styles = StyleSheet.create({
   },
   errorText: {
     fontSize: 12,
-    color: COLORS.danger,
     marginLeft: 4,
   },
 });

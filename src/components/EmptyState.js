@@ -1,11 +1,12 @@
 /**
- * Empty State Placeholder Component
+ * Theme-aware Empty State Placeholder Component
  */
 
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, RADII, SPACING } from '../constants/theme';
+import { RADII, SPACING } from '../constants/theme';
+import { useTheme } from '../hooks/useTheme';
 import { AppButton } from './AppButton';
 
 export function EmptyState({
@@ -15,13 +16,15 @@ export function EmptyState({
   actionLabel,
   onAction,
 }) {
+  const { colors } = useTheme();
+
   return (
     <View style={styles.container}>
-      <View style={styles.iconCircle}>
-        <Ionicons name={icon} size={34} color={COLORS.primary} />
+      <View style={[styles.iconCircle, { backgroundColor: colors.primarySoft }]}>
+        <Ionicons name={icon} size={32} color={colors.primary} />
       </View>
-      <Text style={styles.title}>{title}</Text>
-      <Text style={styles.subtitle}>{subtitle}</Text>
+      <Text style={[styles.title, { color: colors.textPrimary }]}>{title}</Text>
+      <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{subtitle}</Text>
       {actionLabel && onAction ? (
         <AppButton
           title={actionLabel}
@@ -38,32 +41,29 @@ const styles = StyleSheet.create({
   container: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: SPACING.xxxl,
+    paddingVertical: SPACING.xxl,
     paddingHorizontal: SPACING.xl,
   },
   iconCircle: {
-    width: 68,
-    height: 68,
+    width: 64,
+    height: 64,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.primarySoft,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: SPACING.lg,
+    marginBottom: SPACING.md,
   },
   title: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '700',
-    color: COLORS.textPrimary,
     textAlign: 'center',
   },
   subtitle: {
-    fontSize: 14,
-    color: COLORS.textSecondary,
+    fontSize: 13,
     textAlign: 'center',
     marginTop: SPACING.xs + 2,
-    lineHeight: 20,
+    lineHeight: 19,
   },
   button: {
-    marginTop: SPACING.xl,
+    marginTop: SPACING.lg,
   },
 });
