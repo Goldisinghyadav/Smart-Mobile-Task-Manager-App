@@ -5,17 +5,20 @@
  */
 
 import React, { useMemo } from 'react';
-import { Alert, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AppButton } from '../../components/AppButton';
 import { COLORS, RADII, SHADOWS, SPACING } from '../../constants/theme';
 import { useAuth } from '../../hooks/useAuth';
+import { useResponsive } from '../../hooks/useResponsive';
 import { useTasks } from '../../hooks/useTasks';
+import { showConfirmDialog, showNoticeDialog } from '../../utils/platformAlert';
 import { computeTaskStats } from '../../utils/taskHelpers';
 
 export function ProfileScreen() {
   const { user, logout } = useAuth();
+  const { horizontalPadding, scaleFont } = useResponsive();
   const {
     tasks,
     isSyncing,
@@ -37,40 +40,39 @@ export function ProfileScreen() {
 
   const handleSyncDemoTasks = async () => {
     const result = await syncFromApi({ replaceApiTasks: true });
-    Alert.alert(result.ok ? 'API Sync Complete' : 'Sync Notice', result.message);
+    showNoticeDialog(result.ok ? 'API Sync Complete' : 'Sync Notice', result.message);
   };
 
   const handleClearCompleted = () => {
     if (stats.completed === 0) {
-      Alert.alert('Nothing to Clear', 'You have no completed tasks right now.');
+      showNoticeDialog('Nothing to Clear', 'You have no completed tasks right now.');
       return;
     }
 
-    Alert.alert(
-      'Clear Completed Tasks',
-      `Remove all ${stats.completed} completed tasks from local storage?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Clear',
-          style: 'destructive',
-          onPress: clearCompletedTasks,
-        },
-      ]
-    );
+    showConfirmDialog({
+      title: 'Clear Completed Tasks',
+      message: `Remove all ${stats.completed} completed tasks from local storage?`,
+      confirmText: 'Clear',
+      onConfirm: clearCompletedTasks,
+    });
   };
 
   const handleLogout = () => {
-    Alert.alert('Sign Out', 'Are you sure you want to sign out of TaskFlow?', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign Out', style: 'destructive', onPress: logout },
-    ]);
+    showConfirmDialog({
+      title: 'Sign Out',
+      message: 'Are you sure you want to sign out of TaskFlow?',
+      confirmText: 'Sign Out',
+      onConfirm: logout,
+    });
   };
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        <Text style={styles.screenTitle}>Profile</Text>
+      <ScrollView
+        contentContainerStyle={[styles.scrollContent, { paddingHorizontal: horizontalPadding }]}
+        showsVerticalScrollIndicator={false}
+      >
+        <Text style={[styles.screenTitle, { fontSize: scaleFont(24) }]}>Profile</Text>
 
         {/* User Profile Card */}
         <View style={styles.profileCard}>

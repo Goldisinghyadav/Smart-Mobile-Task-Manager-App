@@ -5,7 +5,7 @@
  */
 
 import React, { useEffect, useRef } from 'react';
-import { ActivityIndicator, Animated, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Animated, Platform, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, RADII, SPACING } from '../constants/theme';
 
@@ -14,17 +14,18 @@ export function SplashScreen() {
   const opacityAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    const useNative = Platform.OS !== 'web';
     Animated.parallel([
       Animated.spring(scaleAnim, {
         toValue: 1,
         friction: 6,
         tension: 60,
-        useNativeDriver: true,
+        useNativeDriver: useNative,
       }),
       Animated.timing(opacityAnim, {
         toValue: 1,
         duration: 450,
-        useNativeDriver: true,
+        useNativeDriver: useNative,
       }),
     ]).start();
   }, [scaleAnim, opacityAnim]);

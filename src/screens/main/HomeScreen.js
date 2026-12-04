@@ -22,11 +22,13 @@ import { StatCard } from '../../components/StatCard';
 import { TaskCard } from '../../components/TaskCard';
 import { COLORS, RADII, SHADOWS, SPACING } from '../../constants/theme';
 import { useAuth } from '../../hooks/useAuth';
+import { useResponsive } from '../../hooks/useResponsive';
 import { useTasks } from '../../hooks/useTasks';
 import { computeTaskStats, getTodayTasks, getUpcomingTasks } from '../../utils/taskHelpers';
 
 export function HomeScreen({ navigation }) {
   const { user } = useAuth();
+  const { horizontalPadding, scaleFont } = useResponsive();
   const {
     tasks,
     isLoading,
@@ -51,7 +53,10 @@ export function HomeScreen({ navigation }) {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingHorizontal: horizontalPadding },
+        ]}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -65,7 +70,9 @@ export function HomeScreen({ navigation }) {
         {/* Header */}
         <View style={styles.header}>
           <View style={styles.headerLeft}>
-            <Text style={styles.greeting}>Hello, {firstName}</Text>
+            <Text style={[styles.greeting, { fontSize: scaleFont(26) }]}>
+              Hello, {firstName}
+            </Text>
             <Text style={styles.subGreeting}>
               {stats.pending === 0
                 ? 'All caught up! Great job.'

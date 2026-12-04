@@ -22,8 +22,10 @@ import { AppInput } from '../../components/AppInput';
 import { FilterChip } from '../../components/FilterChip';
 import { CATEGORIES, PRIORITIES, TASK_STATUSES } from '../../constants/taskConstants';
 import { COLORS, RADII, SHADOWS, SPACING } from '../../constants/theme';
+import { useResponsive } from '../../hooks/useResponsive';
 import { useTasks } from '../../hooks/useTasks';
 import { getOffsetDateISO } from '../../utils/dateUtils';
+import { showNoticeDialog } from '../../utils/platformAlert';
 import { validateTaskForm } from '../../utils/validators';
 
 const QUICK_DATES = [
@@ -34,6 +36,7 @@ const QUICK_DATES = [
 ];
 
 export function AddEditTaskScreen({ navigation, route }) {
+  const { horizontalPadding, cardPadding, scaleFont } = useResponsive();
   const { tasks, addTask, updateTask } = useTasks();
   const editTaskId = route?.params?.taskId || null;
   const existingTask = useMemo(
@@ -103,42 +106,49 @@ export function AddEditTaskScreen({ navigation, route }) {
           status,
         });
         resetForm();
-        Alert.alert('Task Created', 'Your task has been saved locally and synced.', [
-          {
-            text: 'View Tasks',
-            onPress: () => navigation.navigate('AllTasksTab'),
-          },
-          { text: 'Add Another', style: 'cancel' },
-        ]);
+        if (Platform.OS === 'web') {
+          showNoticeDialog('Task Created', 'Your task has been saved locally and synced.');
+          navigation.navigate('AllTasksTab');
+        } else {
+          Alert.alert('Task Created', 'Your task has been saved locally and synced.', [
+            {
+              text: 'View Tasks',
+              onPress: () => navigation.navigate('AllTasksTab'),
+            },
+            { text: 'Add Another', style: 'cancel' },
+          ]);
+        }
       }
     } catch (error) {
-      Alert.alert('Save Error', error.message || 'Could not save task.');
+      showNoticeDialog('Save Error', error.message || 'Could not save task.');
     } finally {
       setIsSaving(false);
     }
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
+    <SafeAreaView style={styles.safeArea} edges={[isEditMode ? 'bottom' : 'top']}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.flex}
       >
         <ScrollView
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[styles.scrollContent, { paddingHorizontal: horizontalPadding }]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <Text style={styles.screenTitle}>
-            {isEditMode ? 'Edit Task' : 'Create New Task'}
-          </Text>
+          {!isEditMode ? (
+            <Text style={[styles.screenTitle, { fontSize: scaleFont(24) }]}>
+              Create New Task
+            </Text>
+          ) : null}
           <Text style={styles.screenSubtitle}>
             {isEditMode
               ? 'Update task details, due date, priority, or status.'
               : 'Organize your work with a clear title, priority, and due date.'}
           </Text>
 
-          <View style={styles.card}>
+          <View style={[styles.card, { padding: cardPadding }]}>
             <AppInput
               label="Task Title *"
               value={title}

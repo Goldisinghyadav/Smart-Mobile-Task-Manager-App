@@ -215,34 +215,31 @@ export function TaskProvider({ children }) {
 
   const updateTask = useCallback(
     async (taskId, updates) => {
-      let updatedTaskRef = null;
+      const target = tasks.find((t) => t.id === taskId);
+      if (!target) return null;
+
+      const updatedTask = {
+        ...target,
+        ...updates,
+        updatedAt: new Date().toISOString(),
+      };
 
       setTasks((prev) => {
-        const next = prev.map((task) => {
-          if (task.id !== taskId) return task;
-          updatedTaskRef = {
-            ...task,
-            ...updates,
-            updatedAt: new Date().toISOString(),
-          };
-          return updatedTaskRef;
-        });
+        const next = prev.map((task) => (task.id === taskId ? updatedTask : task));
         persistTasks(next);
         return next;
       });
 
-      if (updatedTaskRef) {
-        const apiResponse = await apiService.updateRemoteTask(updatedTaskRef);
-        if (apiResponse.synced) {
-          setLastSyncInfo(`Updated locally & PATCH /todos succeeded (HTTP ${apiResponse.status}).`);
-        } else {
-          setLastSyncInfo('Updated locally in AsyncStorage (offline / API unreachable).');
-        }
+      const apiResponse = await apiService.updateRemoteTask(updatedTask);
+      if (apiResponse.synced) {
+        setLastSyncInfo(`Updated locally & PATCH /todos succeeded (HTTP ${apiResponse.status}).`);
+      } else {
+        setLastSyncInfo('Updated locally in AsyncStorage (offline / API unreachable).');
       }
 
-      return updatedTaskRef;
+      return updatedTask;
     },
-    [persistTasks]
+    [tasks, persistTasks]
   );
 
   const toggleTaskStatus = useCallback(

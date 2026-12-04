@@ -5,18 +5,21 @@
  */
 
 import React, { useMemo } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AppButton } from '../../components/AppButton';
 import { EmptyState } from '../../components/EmptyState';
 import { getCategoryMeta, getPriorityMeta, TASK_STATUSES } from '../../constants/taskConstants';
 import { COLORS, RADII, SHADOWS, SPACING } from '../../constants/theme';
+import { useResponsive } from '../../hooks/useResponsive';
 import { useTasks } from '../../hooks/useTasks';
 import { formatDisplayDate, isOverdue } from '../../utils/dateUtils';
+import { showConfirmDialog } from '../../utils/platformAlert';
 
 export function TaskDetailScreen({ navigation, route }) {
   const { taskId } = route.params || {};
+  const { horizontalPadding, cardPadding, scaleFont } = useResponsive();
   const { tasks, settings, toggleTaskStatus, deleteTask } = useTasks();
 
   const task = useMemo(() => tasks.find((t) => t.id === taskId), [tasks, taskId]);
@@ -51,20 +54,21 @@ export function TaskDetailScreen({ navigation, route }) {
       return;
     }
 
-    Alert.alert(
-      'Delete Task',
-      `Are you sure you want to delete "${task.title}"? This action cannot be undone.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete', style: 'destructive', onPress: performDelete },
-      ]
-    );
+    showConfirmDialog({
+      title: 'Delete Task',
+      message: `Are you sure you want to delete "${task.title}"? This action cannot be undone.`,
+      confirmText: 'Delete',
+      onConfirm: performDelete,
+    });
   };
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        <View style={styles.card}>
+      <ScrollView
+        contentContainerStyle={[styles.scrollContent, { paddingHorizontal: horizontalPadding }]}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={[styles.card, { padding: cardPadding }]}>
           {/* Status & Priority Badges */}
           <View style={styles.badgeRow}>
             <View
@@ -96,7 +100,7 @@ export function TaskDetailScreen({ navigation, route }) {
             </View>
           </View>
 
-          <Text style={styles.title}>{task.title}</Text>
+          <Text style={[styles.title, { fontSize: scaleFont(22) }]}>{task.title}</Text>
 
           <Text style={styles.description}>
             {task.description ? task.description : 'No description provided for this task.'}

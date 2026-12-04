@@ -27,10 +27,12 @@ import { OfflineBanner } from '../../components/OfflineBanner';
 import { TaskCard } from '../../components/TaskCard';
 import { CATEGORIES, PRIORITIES, TASK_STATUSES } from '../../constants/taskConstants';
 import { COLORS, RADII, SPACING } from '../../constants/theme';
+import { useResponsive } from '../../hooks/useResponsive';
 import { useTasks } from '../../hooks/useTasks';
 import { filterAndSortTasks } from '../../utils/taskHelpers';
 
 export function TasksScreen({ navigation }) {
+  const { horizontalPadding, scaleFont } = useResponsive();
   const {
     tasks,
     isSyncing,
@@ -118,10 +120,10 @@ export function TasksScreen({ navigation }) {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <View style={styles.container}>
+      <View style={[styles.container, { paddingHorizontal: horizontalPadding }]}>
         {/* Title & Sort Toggle */}
         <View style={styles.topRow}>
-          <Text style={styles.screenTitle}>All Tasks</Text>
+          <Text style={[styles.screenTitle, { fontSize: scaleFont(24) }]}>All Tasks</Text>
           <TouchableOpacity
             onPress={() => setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
             style={styles.sortButton}

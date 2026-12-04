@@ -27,6 +27,9 @@ export const TaskCard = React.memo(function TaskCard({ task, onPress, onToggleSt
       <TouchableOpacity
         onPress={() => onToggleStatus(task.id)}
         hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: isCompleted }}
+        accessibilityLabel={`Mark ${task.title} as ${isCompleted ? 'pending' : 'completed'}`}
         style={[
           styles.checkbox,
           isCompleted && { backgroundColor: COLORS.success, borderColor: COLORS.success },
@@ -110,6 +113,7 @@ const styles = StyleSheet.create({
   },
   body: {
     flex: 1,
+    minWidth: 0,
   },
   titleRow: {
     flexDirection: 'row',
@@ -119,6 +123,7 @@ const styles = StyleSheet.create({
   },
   title: {
     flex: 1,
+    flexShrink: 1,
     fontSize: 15,
     fontWeight: '600',
     color: COLORS.textPrimary,

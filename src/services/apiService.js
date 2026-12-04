@@ -13,8 +13,8 @@
  */
 
 import axios from 'axios';
-import { API_CONFIG, CATEGORIES, PRIORITIES, TASK_STATUSES } from '../constants/taskConstants';
-import { getOffsetDateISO } from '../utils/dateUtils';
+import { API_CONFIG, CATEGORIES, PRIORITIES, TASK_STATUSES } from '../constants/taskConstants.js';
+import { getOffsetDateISO } from '../utils/dateUtils.js';
 
 const apiClient = axios.create({
   baseURL: API_CONFIG.BASE_URL,
